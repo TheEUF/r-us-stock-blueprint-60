@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  us-stock-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: us-stock-app
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    networks:
+      - us-stock-network
+
+networks:
+  us-stock-network:
+    driver: bridge
+

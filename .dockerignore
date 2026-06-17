@@ -1,0 +1,48 @@
+# Node 相關
+node_modules
+npm-debug.log
+yarn-error.log
+.pnpm-store
+
+# 舊代碼目錄
+Source_Code
+
+# 構建產物
+dist
+build
+
+# 環境變數
+#.env
+.env.local
+.env.*.local
+
+# IDE 和編輯器
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# 作業系統
+.DS_Store
+Thumbs.db
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# 文件
+doc
+*.md
+!README.md
+
+# 測試
+coverage
+test
+
+# 雜項
+.editorconfig
+.prettierrc
+.eslintrc
+

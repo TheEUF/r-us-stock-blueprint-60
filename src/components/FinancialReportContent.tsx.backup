@@ -1,0 +1,471 @@
+/**
+ * FinancialReportContent 組件
+ * 顯示股票的財務報表（損益表、現金流量表、財務比率表、資產負債表）
+ * 
+ * 損益表包含三個子分頁：
+ * 1. 營業總收入（Revenue）
+ * 2. 營業利益（Operating Income）
+ * 3. 稅前純益（Income Before Tax）
+ * 
+ * 每個子分頁包含：
+ * - 趨勢圖（柱狀圖 + QoQ 折線圖）
+ * - 最近 5 季資料卡片
+ * - 財報明細表（歷史季度資料）
+ */
+
+import React, { useState } from 'react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useIncomeStatement } from '../hooks/useIncomeStatement';
+import { useCashFlowStatement } from '../hooks/useCashFlowStatement';
+import { useBalanceSheet } from '../hooks/useBalanceSheet';
+import { Loader2 } from 'lucide-react';
+import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { IncomeStatement, CashFlowStatement, BalanceSheet } from '../models/financial';
+
+interface FinancialReportContentProps {
+  symbol: string;
+}
+
+/**
+ * 格式化大數字（億）
+ */
+const formatBillion = (num: number): string => {
+  return `${(num / 1e9).toFixed(0)} 億`;
+};
+
+/**
+ * 格式化百分比
+ */
+const formatPercentage = (num: number | null): string => {
+  if (num === null || num === undefined) return '-';
+  const sign = num >= 0 ? '+' : '';
+  return `${sign}${num.toFixed(2)}%`;
+};
+
+/**
+ * 計算 QoQ 成長率
+ */
+const calculateQoQ = (current: number, previous: number | undefined): number | null => {
+  if (!previous || previous === 0) return null;
+  return ((current - previous) / previous) * 100;
+};
+
+/**
+ * 格式化季度顯示（如 2024/Q2）
+ */
+const formatQuarter = (date: string): string => {
+  const year = date.substring(0, 4);
+  const month = parseInt(date.substring(5, 7));
+  const quarter = Math.ceil(month / 3);
+  return `${year}/Q${quarter}`;
+};
+
+/**
+ * 損益表指標組件
+ */
+interface IncomeStatementMetricProps {
+  symbol: string;
+  metricKey: 'revenue' | 'operatingIncome' | 'incomeBeforeTax';
+  metricLabel: string;
+}
+
+const IncomeStatementMetric: React.FC<IncomeStatementMetricProps> = ({ symbol, metricKey, metricLabel }) => {
+  const { data, isLoading, isError, error } = useIncomeStatement(symbol, 'quarter', 20);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+        <span className="ml-2 text-gray-600">載入中...</span>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex items-center justify-center py-12 text-red-500">
+        載入失敗: {error?.message || '未知錯誤'}
+      </div>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex items-center justify-center py-12 text-gray-500">
+        暫無資料
+      </div>
+    );
+  }
+
+  // 反轉資料順序（從舊到新）
+  const reversedData = [...data].reverse();
+
+  // 準備趨勢圖資料（最近 6 季）
+  const chartData = reversedData.slice(-6).map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: value / 1e9, // 轉換為億
+      qoq: qoq,
+      displayValue: formatBillion(value),
+      displayQoQ: formatPercentage(qoq),
+    };
+  });
+
+  // 準備最近 5 季資料卡片
+  const recentQuarters = reversedData.slice(-5).map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: formatBillion(value),
+      qoq: qoq,
+      displayQoQ: formatPercentage(qoq),
+    };
+  }).reverse(); // 反轉以顯示最新的在前
+
+  // 準備財報明細表資料（所有季度）
+  const tableData = reversedData.map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: formatBillion(value),
+      qoq: qoq,
+      displayQoQ: formatPercentage(qoq),
+    };
+  }).reverse(); // 反轉以顯示最新的在前
+
+  return (
+    <div className="space-y-6">
+      {/* 趨勢圖 */}
+      <Card>
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold mb-4">{metricLabel}趨勢</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <ComposedChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="quarter" />
+              <YAxis yAxisId="left" label={{ value: '億', angle: -90, position: 'insideLeft' }} />
+              <YAxis yAxisId="right" orientation="right" label={{ value: '%', angle: 90, position: 'insideRight' }} />
+              <Tooltip 
+                formatter={(value: any, name: string) => {
+                  if (name === '營業總收入') return `${value.toFixed(0)} 億`;
+                  if (name === 'QoQ') return `${value?.toFixed(2)}%`;
+                  return value;
+                }}
+              />
+              <Legend />
+              <Bar yAxisId="left" dataKey="value" fill="#60a5fa" name={metricLabel} />
+              <Line yAxisId="right" type="monotone" dataKey="qoq" stroke="#f87171" name="QoQ" strokeWidth={2} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      {/* 最近 5 季資料卡片 */}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        {recentQuarters.map((quarter, index) => (
+          <Card key={index} className="bg-white">
+            <CardContent className="pt-6">
+              <div className="text-sm text-gray-500 mb-2">{quarter.quarter}</div>
+              <div className="text-xl font-semibold mb-1">{metricLabel}</div>
+              <div className="text-2xl font-bold mb-2">{quarter.value}</div>
+              <div className={`text-sm ${quarter.qoq !== null && quarter.qoq >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                QoQ {quarter.displayQoQ}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* 財報明細表 */}
+      <Card>
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold mb-4">財報明細</h3>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>年季</TableHead>
+                  <TableHead className="text-right">{metricLabel}</TableHead>
+                  <TableHead className="text-right">QoQ(%)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {tableData.map((row, index) => (
+                  <TableRow key={index}>
+                    <TableCell className="font-medium">{row.quarter}</TableCell>
+                    <TableCell className="text-right">{row.value}</TableCell>
+                    <TableCell className={`text-right ${row.qoq !== null && row.qoq >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {row.displayQoQ}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+/**
+ * 現金流量表指標組件
+ */
+interface CashFlowStatementMetricProps {
+  symbol: string;
+  metricKey: 'netCashProvidedByOperatingActivities' | 'netCashUsedForInvestingActivites' | 'netCashUsedProvidedByFinancingActivities';
+  metricLabel: string;
+}
+
+const CashFlowStatementMetric: React.FC<CashFlowStatementMetricProps> = ({ symbol, metricKey, metricLabel }) => {
+  const { data, isLoading, isError, error } = useCashFlowStatement(symbol, 'quarter', 20);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+        <span className="ml-2 text-gray-600">載入中...</span>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex items-center justify-center py-12 text-red-500">
+        載入失敗: {error?.message || '未知錯誤'}
+      </div>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex items-center justify-center py-12 text-gray-500">
+        暫無資料
+      </div>
+    );
+  }
+
+  // 反轉資料順序（從舊到新）
+  const reversedData = [...data].reverse();
+
+  // 準備趨勢圖資料（最近 6 季）
+  const chartData = reversedData.slice(-6).map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: value / 1e9, // 轉換為億
+      qoq: qoq,
+      displayValue: formatBillion(value),
+      displayQoQ: formatPercentage(qoq),
+    };
+  });
+
+  // 準備最近 5 季資料卡片
+  const recentQuarters = reversedData.slice(-5).map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: formatBillion(value),
+      qoq: qoq,
+      displayQoQ: formatPercentage(qoq),
+    };
+  }).reverse(); // 反轉以顯示最新的在前
+
+  // 準備財報明細表資料（所有季度）
+  const tableData = reversedData.map((item, index, array) => {
+    const value = item[metricKey] as number;
+    const previousValue = index > 0 ? (array[index - 1][metricKey] as number) : undefined;
+    const qoq = calculateQoQ(value, previousValue);
+
+    return {
+      quarter: formatQuarter(item.date),
+      value: formatBillion(value),
+      qoq: qoq,
+      displayQoQ: formatPercentage(qoq),
+    };
+  }).reverse(); // 反轉以顯示最新的在前
+
+  return (
+    <div className="space-y-6">
+      {/* 趨勢圖 */}
+      <Card>
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold mb-4">{metricLabel}趨勢</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <ComposedChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="quarter" />
+              <YAxis yAxisId="left" label={{ value: '億', angle: -90, position: 'insideLeft' }} />
+              <YAxis yAxisId="right" orientation="right" label={{ value: '%', angle: 90, position: 'insideRight' }} />
+              <Tooltip 
+                formatter={(value: any, name: string) => {
+                  if (name === metricLabel) return `${value.toFixed(0)} 億`;
+                  if (name === 'QoQ') return `${value?.toFixed(2)}%`;
+                  return value;
+                }}
+              />
+              <Legend />
+              <Bar yAxisId="left" dataKey="value" fill="#60a5fa" name={metricLabel} />
+              <Line yAxisId="right" type="monotone" dataKey="qoq" stroke="#f87171" name="QoQ" strokeWidth={2} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      {/* 最近 5 季資料卡片 */}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        {recentQuarters.map((quarter, index) => (
+          <Card key={index} className="bg-white">
+            <CardContent className="pt-6">
+              <div className="text-sm text-gray-500 mb-2">{quarter.quarter}</div>
+              <div className="text-xl font-semibold mb-1">{metricLabel}</div>
+              <div className="text-2xl font-bold mb-2">{quarter.value}</div>
+              <div className={`text-sm ${quarter.qoq !== null && quarter.qoq >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                QoQ {quarter.displayQoQ}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* 財報明細表 */}
+      <Card>
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold mb-4">現金流量明細</h3>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>年季</TableHead>
+                  <TableHead className="text-right">{metricLabel}</TableHead>
+                  <TableHead className="text-right">QoQ(%)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {tableData.map((row, index) => (
+                  <TableRow key={index}>
+                    <TableCell className="font-medium">{row.quarter}</TableCell>
+                    <TableCell className="text-right">{row.value}</TableCell>
+                    <TableCell className={`text-right ${row.qoq !== null && row.qoq >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {row.displayQoQ}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+/**
+ * 財務報表主組件
+ */
+const FinancialReportContent: React.FC<FinancialReportContentProps> = ({ symbol }) => {
+  return (
+    <Card className="w-full">
+      <CardContent className="p-6">
+        {/* 主分頁：損益表、現金流量表、財務比率表、資產負債表 */}
+        <Tabs defaultValue="income" className="w-full">
+          <TabsList className="grid w-full grid-cols-4 mb-6">
+            <TabsTrigger value="income">損益表</TabsTrigger>
+            <TabsTrigger value="cashflow">現金流量表</TabsTrigger>
+            <TabsTrigger value="ratios" disabled>財務比率表</TabsTrigger>
+            <TabsTrigger value="balance" disabled>資產負債表</TabsTrigger>
+          </TabsList>
+
+          {/* 損益表分頁 */}
+          <TabsContent value="income">
+            {/* 損益表的子分頁：營業總收入、營業利益、稅前純益 */}
+            <Tabs defaultValue="revenue" className="w-full">
+              <TabsList className="grid w-full grid-cols-3 mb-6">
+                <TabsTrigger value="revenue">營業總收入</TabsTrigger>
+                <TabsTrigger value="operating">營業利益</TabsTrigger>
+                <TabsTrigger value="pretax">稅前純益</TabsTrigger>
+              </TabsList>
+
+              {/* 營業總收入 */}
+              <TabsContent value="revenue">
+                <IncomeStatementMetric symbol={symbol} metricKey="revenue" metricLabel="營業總收入" />
+              </TabsContent>
+
+              {/* 營業利益 */}
+              <TabsContent value="operating">
+                <IncomeStatementMetric symbol={symbol} metricKey="operatingIncome" metricLabel="營業利益" />
+              </TabsContent>
+
+              {/* 稅前純益 */}
+              <TabsContent value="pretax">
+                <IncomeStatementMetric symbol={symbol} metricKey="incomeBeforeTax" metricLabel="稅前純益" />
+              </TabsContent>
+            </Tabs>
+          </TabsContent>
+
+          {/* 現金流量表分頁 */}
+          <TabsContent value="cashflow">
+            {/* 現金流量表的子分頁：營業淨額、投資淨額、融資淨額 */}
+            <Tabs defaultValue="operating" className="w-full">
+              <TabsList className="grid w-full grid-cols-3 mb-6">
+                <TabsTrigger value="operating">營業淨額</TabsTrigger>
+                <TabsTrigger value="investing">投資淨額</TabsTrigger>
+                <TabsTrigger value="financing">融資淨額</TabsTrigger>
+              </TabsList>
+
+              {/* 營業淨額 */}
+              <TabsContent value="operating">
+                <CashFlowStatementMetric symbol={symbol} metricKey="netCashProvidedByOperatingActivities" metricLabel="營業淨額" />
+              </TabsContent>
+
+              {/* 投資淨額 */}
+              <TabsContent value="investing">
+                <CashFlowStatementMetric symbol={symbol} metricKey="netCashUsedForInvestingActivites" metricLabel="投資淨額" />
+              </TabsContent>
+
+              {/* 融資淨額 */}
+              <TabsContent value="financing">
+                <CashFlowStatementMetric symbol={symbol} metricKey="netCashUsedProvidedByFinancingActivities" metricLabel="融資淨額" />
+              </TabsContent>
+            </Tabs>
+          </TabsContent>
+
+          {/* 財務比率表分頁（開發中） */}
+          <TabsContent value="ratios">
+            <div className="flex items-center justify-center py-12 text-gray-500">
+              財務比率表功能開發中...
+            </div>
+          </TabsContent>
+
+          {/* 資產負債表分頁（開發中） */}
+          <TabsContent value="balance">
+            <div className="flex items-center justify-center py-12 text-gray-500">
+              資產負債表功能開發中...
+            </div>
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default FinancialReportContent;
+

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "bond-1",
+    "name": "台積電",
+    "isin": "TW1234567890",
+    "rating": "AA+",
+    "couponRate": 4.25,
+    "maturityDate": "2028-12-31",
+    "faceValue": 500000,
+    "quantity": 1,
+    "purchasePrice": 500000,
+    "currentPrice": 485000,
+    "addedAt": "2024-01-15T00:00:00.000Z"
+  },
+  {
+    "id": "bond-2",
+    "name": "美國",
+    "isin": "US9128282H65",
+    "rating": "AAA",
+    "couponRate": 3.5,
+    "maturityDate": "2030-06-30",
+    "faceValue": 1000000,
+    "quantity": 1,
+    "purchasePrice": 1000000,
+    "currentPrice": 1025000,
+    "addedAt": "2024-03-20T00:00:00.000Z"
+  }
+]
+

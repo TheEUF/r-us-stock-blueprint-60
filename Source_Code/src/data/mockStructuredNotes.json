@@ -1,0 +1,18 @@
+[
+  {
+    "id": "note-1",
+    "name": "高盛 Note",
+    "underlyings": ["AAPL", "MSFT", "GOOGL"],
+    "strike": 90,
+    "knockOut": 105,
+    "knockIn": 65,
+    "couponRate": 12,
+    "maturityDate": "2026-12-31",
+    "faceValue": 100000,
+    "quantity": 1,
+    "purchasePrice": 100000,
+    "currentPrice": 102500,
+    "addedAt": "2024-06-10T00:00:00.000Z"
+  }
+]
+
